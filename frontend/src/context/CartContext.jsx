@@ -5,10 +5,26 @@ import { useAuth } from '../hooks/useAuth'; // Import useAuth
 export const CartContext = createContext();
 
 export const CartProvider = ({ children }) => {
-  const [cart, setCart] = useState(null);
+  const [cart, setCart] = useState(() => {
+    try {
+      const localData = localStorage.getItem('cart');
+      return localData ? JSON.parse(localData) : null;
+    } catch (error) {
+      console.error("Could not parse cart from localStorage", error);
+      return null;
+    }
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const { user, isAuthenticated } = useAuth(); // Get user and isAuthenticated from useAuth
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('cart', JSON.stringify(cart));
+    } catch (error) {
+      console.error("Could not save cart to localStorage", error);
+    }
+  }, [cart]);
 
   const fetchCart = async () => {
     try {
@@ -24,7 +40,9 @@ export const CartProvider = ({ children }) => {
   };
 
   useEffect(() => {
-    fetchCart();
+    if (isAuthenticated) {
+      fetchCart();
+    }
   }, [isAuthenticated]); // Re-fetch cart when authentication status changes
 
   useEffect(() => {
@@ -65,8 +83,8 @@ export const CartProvider = ({ children }) => {
   const addToCart = async (productId, quantity = 1) => {
     try {
       setError(null);
-      await API.addToCart(productId, quantity);
-      fetchCart(); // Explicitly fetch cart to ensure UI updates
+      const updatedCart = await API.addToCart(productId, quantity);
+      setCart(updatedCart);
     } catch (err) {
       setError(err.message);
       throw err;
@@ -76,8 +94,8 @@ export const CartProvider = ({ children }) => {
   const removeFromCart = async (cartItemId) => {
     try {
       setError(null);
-      await API.removeFromCart(cartItemId);
-      // Backend will send WebSocket update, no need to fetchCart here
+      const updatedCart = await API.removeFromCart(cartItemId);
+      setCart(updatedCart);
     } catch (err) {
       setError(err.message);
       throw err;
@@ -87,8 +105,8 @@ export const CartProvider = ({ children }) => {
   const updateQuantity = async (cartItemId, quantity) => {
     try {
       setError(null);
-      await API.updateCartItem(cartItemId, quantity);
-      // Backend will send WebSocket update, no need to fetchCart here
+      const updatedCart = await API.updateCartItem(cartItemId, quantity);
+      setCart(updatedCart);
     } catch (err) {
       setError(err.message);
       throw err;
@@ -99,8 +117,8 @@ export const CartProvider = ({ children }) => {
     try {
       setError(null);
       await API.clearCart();
-      setCart(null); // Clear cart optimistically
-      // Backend will send WebSocket update, but we clear it optimistically
+      setCart(null);
+      localStorage.removeItem('cart');
     } catch (err) {
       setError(err.message);
       throw err;

@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useCart } from '../hooks/useCart';
-import { ShoppingCart, Menu, X, ChevronDown } from 'lucide-react';
+import { ShoppingCart, Menu, X, ChevronDown, Sun, Moon } from 'lucide-react';
+import useDarkMode from '../hooks/useDarkMode';
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
@@ -11,6 +12,7 @@ export default function Navbar() {
   const { totalItems } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
+  const [isDarkMode, toggleDarkMode] = useDarkMode();
 
   const handleLogout = async () => {
     await logout();
@@ -77,6 +79,11 @@ export default function Navbar() {
             <Link to="/search" className="hidden sm:block text-text_dark hover:text-primary-500 transition">
               🔍
             </Link>
+
+            {/* Theme Toggle */}
+            <button onClick={toggleDarkMode} className="text-text_dark hover:text-primary-500 transition">
+              {isDarkMode ? <Sun className="w-6 h-6" /> : <Moon className="w-6 h-6" />}
+            </button>
 
             {/* Auth Links */}
             {isAuthenticated ? (
@@ -151,7 +158,7 @@ export default function Navbar() {
                   className="px-4 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition"
                 >
                   Register
-                </Link>
+                </Link>.
               </div>
             )}
 

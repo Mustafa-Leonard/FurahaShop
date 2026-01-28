@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import API from '../utils/api';
 import { User, Package, Heart, Settings, LogOut, Edit2 } from 'lucide-react';
-import useDarkMode from '../hooks/useDarkMode'; // Import useDarkMode hook
+
 
 export default function Dashboard() {
   const { user, logout } = useAuth();
@@ -12,7 +12,7 @@ export default function Dashboard() {
   const [stats, setStats] = useState(null);
   const [activeTab, setActiveTab] = useState('overview');
   const navigate = useNavigate();
-  const [isDarkMode, toggleDarkMode] = useDarkMode(); // Use the hook
+  
 
   useEffect(() => {
     fetchData();
@@ -354,22 +354,7 @@ export default function Dashboard() {
               <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
                 <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-6">Settings</h2>
                 <div className="space-y-6">
-                  <div className="flex justify-between items-center pb-4 border-b border-gray-200 dark:border-gray-700">
-                    <div>
-                      <h3 className="font-semibold text-gray-900 dark:text-gray-100">Dark Mode</h3>
-                      <p className="text-sm text-gray-600 dark:text-gray-400">Toggle between light and dark themes</p>
-                    </div>
-                    <label htmlFor="darkModeToggle" className="relative inline-flex items-center cursor-pointer">
-                      <input
-                        type="checkbox"
-                        id="darkModeToggle"
-                        className="sr-only peer"
-                        checked={isDarkMode}
-                        onChange={toggleDarkMode}
-                      />
-                      <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary-300 dark:peer-focus:ring-primary-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-primary-600"></div>
-                    </label>
-                  </div>
+
                   <div className="flex justify-between items-center pb-4 border-b border-gray-200 dark:border-gray-700">
                     <div>
                       <h3 className="font-semibold text-gray-900 dark:text-gray-100">Email Notifications</h3>

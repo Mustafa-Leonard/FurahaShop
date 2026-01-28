@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Facebook, Twitter, Instagram, Mail, Phone, MapPin, Linkedin, Youtube, Whatsapp } from 'lucide-react';
+import { Facebook, Twitter, Instagram, Mail, Phone, MapPin, Linkedin, Youtube } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa';
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
@@ -26,7 +27,7 @@ export default function Footer() {
                 <Instagram className="w-5 h-5 text-gray-300 hover:text-secondary-400 cursor-pointer transition" />
               </a>
               <a href="https://wa.me/254112681600" target="_blank" rel="noopener noreferrer">
-                <Whatsapp className="w-5 h-5 text-gray-300 hover:text-green-500 cursor-pointer transition" />
+                <FaWhatsapp className="w-5 h-5 text-gray-300 hover:text-green-500 cursor-pointer transition" />
               </a>
             </div>
           </div>
