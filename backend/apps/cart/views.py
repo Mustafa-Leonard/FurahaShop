@@ -36,8 +36,16 @@ class CartViewSet(viewsets.ViewSet):
         serializer = AddToCartSerializer(data=request.data)
         if serializer.is_valid():
             try:
-                # Look up by product_id (UUID) instead of id
-                product = Product.objects.get(product_id=serializer.validated_data['product_id'])
+                # Look up by product_id (UUID) or id
+                product_id = serializer.validated_data['product_id']
+                try:
+                    # Try UUID first
+                    import uuid
+                    product = Product.objects.get(product_id=uuid.UUID(product_id))
+                except (ValueError, Product.DoesNotExist):
+                    # Try by id if UUID fails
+                    product = Product.objects.get(id=product_id)
+                
                 cart, created = Cart.objects.get_or_create(user=request.user)
                 
                 cart_item, created = CartItem.objects.get_or_create(

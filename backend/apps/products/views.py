@@ -138,7 +138,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         product = self.get_object()
         reviews = product.reviews.filter(is_approved=True)
         
-        from reviews.serializers import ReviewSerializer
+        from apps.reviews.serializers import ReviewSerializer
         serializer = ReviewSerializer(reviews, many=True)
         return Response(serializer.data)
     

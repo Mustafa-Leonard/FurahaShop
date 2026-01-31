@@ -1,196 +1,166 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useCart } from '../hooks/useCart';
-import { Trash2, Plus, Minus, ShoppingBag } from 'lucide-react';
+import { CartContext } from '../context/CartContext';
+import { useAuth } from '../hooks/useAuth';
+import { Plus, Minus, Trash2 } from 'lucide-react';
 
-export default function Cart() {
-  const { cart, loading, removeFromCart, updateQuantity, totalPrice } = useCart();
+const Cart = () => {
+  const cartContext = useContext(CartContext);
+  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
-  if (loading) {
+  // Handle case when context is not available
+  if (!cartContext) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p className="text-gray-500">Loading cart...</p>
+      <div className="container mx-auto px-4 py-8 text-center">
+        <h1 className="text-3xl font-bold mb-4">Cart Error</h1>
+        <p className="mb-8">Unable to load cart. Please refresh the page.</p>
       </div>
     );
   }
 
-  if (!cart || cart.items?.length === 0) {
+  const { cart, loading, error, removeFromCart, updateQuantity, clearCart, totalItems, totalPrice } = cartContext;
+
+  // Redirect to login if not authenticated
+  if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <div className="max-w-7xl mx-auto px-4 py-12">
-          <div className="text-center">
-            <ShoppingBag className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">Your Cart is Empty</h1>
-            <p className="text-gray-600 mb-8">Start adding items to your cart</p>
-            <Link
-              to="/products"
-              className="inline-block px-8 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition"
-            >
-              Continue Shopping
-            </Link>
-          </div>
-        </div>
+      <div className="container mx-auto px-4 py-8 text-center">
+        <h1 className="text-3xl font-bold mb-4">Please Login</h1>
+        <p className="mb-8">You need to be logged in to view your cart.</p>
+        <Link to="/login" className="bg-blue-500 text-white font-bold py-2 px-4 rounded-md hover:bg-blue-600">
+          Login
+        </Link>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return <div className="container mx-auto px-4 py-8 text-center">Loading your cart...</div>;
+  }
+
+  if (error) {
+    return (
+      <div className="container mx-auto px-4 py-8 text-center">
+        <div className="text-red-500 mb-4">Error: {error}</div>
+        <button onClick={() => window.location.reload()} className="bg-blue-500 text-white font-bold py-2 px-4 rounded-md hover:bg-blue-600">
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (!cart || !cart.items || cart.items.length === 0) {
+    return (
+      <div className="container mx-auto px-4 py-8 text-center">
+        <h1 className="text-3xl font-bold mb-4">Your Cart is Empty</h1>
+        <p className="mb-8">Looks like you haven't added anything to your cart yet.</p>
+        <Link to="/products" className="bg-blue-500 text-white font-bold py-2 px-4 rounded-md hover:bg-blue-600">
+          Continue Shopping
+        </Link>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        <h1 className="text-3xl font-bold text-gray-900 mb-8">Shopping Cart</h1>
+    <div className="container mx-auto px-4 py-8">
+      <h1 className="text-3xl font-bold mb-8">Your Shopping Cart</h1>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Cart Items */}
-          <div className="lg:col-span-2">
-            <div className="bg-white rounded-lg shadow-md overflow-hidden">
-              {cart.items?.map((item) => (
-                <div key={item.id} className="p-6 border-b flex gap-6 last:border-b-0">
-                  {/* Product Image */}
-                  <div className="shrink-0 w-24 h-24 bg-gray-200 rounded-lg overflow-hidden">
-                    <img
-                      src={item.product?.main_image || '/placeholder.jpg'}
-                      alt={item.product?.name}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-
-                  {/* Product Details */}
-                  <div className="flex-1">
-                    <Link
-                      to={`/products/${item.product?.product_id}`}
-                      className="text-lg font-semibold text-gray-900 hover:text-blue-600 mb-2 block"
-                    >
-                      {item.product?.name}
-                    </Link>
-                    <p className="text-gray-600 mb-4">SKU: {item.product?.sku}</p>
-
-                    {/* Quantity Selector */}
-                    <div className="flex items-center gap-4">
-                      <div className="flex items-center border border-gray-300 rounded-lg">
-                        <button
-                          onClick={() => updateQuantity(item.id, Math.max(1, item.quantity - 1))}
-                          className="px-3 py-1 text-gray-600 hover:bg-gray-100"
-                        >
-                          <Minus className="w-4 h-4" />
-                        </button>
-                        <span className="px-4 py-1 border-l border-r border-gray-300">
-                          {item.quantity}
-                        </span>
-                        <button
-                          onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                          className="px-3 py-1 text-gray-600 hover:bg-gray-100"
-                        >
-                          <Plus className="w-4 h-4" />
-                        </button>
-                      </div>
-                      <button
-                        onClick={() => removeFromCart(item.id)}
-                        className="text-red-600 hover:text-red-700 transition"
-                      >
-                        <Trash2 className="w-5 h-5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Price */}
-                  <div className="text-right shrink-0">
-                    <p className="text-2xl font-bold text-gray-900">
-                      <span>
-                        KES {(item.quantity * (item.price_at_addition))}
-                      </span>
-                      </p>
-
-                      <p className="text-sm text-gray-500">
-                        <span>
-                            KES {item.price_at_addition.toLocaleString} each
-                        </span>
-                      </p>
-
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Continue Shopping */}
-            <div className="mt-6">
-              <Link
-                to="/products"
-                className="text-blue-600 font-semibold hover:text-blue-800"
-              >
-                ← Continue Shopping
-              </Link>
-            </div>
-          </div>
-
-          {/* Order Summary */}
-          <div className="lg:col-span-1">
-            <div className="bg-white rounded-lg shadow-md p-6 sticky top-4">
-              <h2 className="text-xl font-bold text-gray-900 mb-6">Order Summary</h2>
-
-              <div className="space-y-4 mb-6 pb-6 border-b">
-                <div className="flex justify-between text-gray-700">
-                  <span>Subtotal</span>
-                  <span>KES {totalPrice.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between text-gray-700">
-                  <span>Shipping</span>
-                  <span>Free</span>
-                </div>
-                <div className="flex justify-between text-gray-700">
-                  <span>Tax (10%)</span>
-                  <span>KES {(totalPrice * 0.1).toLocaleString()}</span>
-                </div>
-              </div>
-
-              <div className="flex justify-between items-center mb-6">
-                <span className="text-lg font-semibold text-gray-900">Total</span>
-                <span className="text-2xl font-bold text-gray-900">
-                  KES {(totalPrice * 1.1).toLocaleString()}
-                </span>
-              </div>
-
-              <button
-                onClick={() => navigate('/checkout')}
-                className="w-full py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition mb-3"
-              >
-                Proceed to Checkout
-              </button>
-
-              <button
-                onClick={() => navigate('/products')}
-                className="w-full py-3 border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-50 transition"
-              >
-                Continue Shopping
-              </button>
-
-              {/* Promo Code */}
-              <div className="mt-6 pt-6 border-t">
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  Promo Code
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Enter code"
-                    className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+      <div className="flex flex-col lg:flex-row gap-8">
+        {/* Cart Items */}
+        <div className="w-full lg:w-2/3">
+          <div className="space-y-4">
+            {cart.items.map((item) => (
+              <div key={item.cart_item_id} className="flex items-center justify-between p-4 border rounded-md">
+                <div className="flex items-center gap-4">
+                  <img 
+                    src={item.product_details?.main_image || item.product?.main_image || '/placeholder.png'} 
+                    alt={item.product_details?.name || item.product?.name || 'Product'} 
+                    className="w-20 h-20 object-cover rounded-md" 
+                    onError={(e) => { e.target.src = '/placeholder.png'; }}
                   />
-                  <button className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg font-semibold hover:bg-gray-200 transition">
-                    Apply
+                  <div>
+                    <h2 className="font-bold">{item.product_details?.name || item.product?.name || 'Product'}</h2>
+                    <p className="text-gray-500">Price: KES {parseFloat(item.price_at_addition || 0).toFixed(2)}</p>
+                    <p className="text-sm text-gray-400">Subtotal: KES {parseFloat((item.quantity * parseFloat(item.price_at_addition || 0)).toFixed(2))}</p>
+                  </div>
+                </div>
+                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-2">
+                    <button 
+                      onClick={() => {
+                        if (item.quantity > 1) {
+                          updateQuantity(item.cart_item_id, item.quantity - 1);
+                        } else {
+                          removeFromCart(item.cart_item_id);
+                        }
+                      }} 
+                      className="p-1 border rounded-md hover:bg-gray-100"
+                      disabled={loading}
+                    >
+                      <Minus size={16} />
+                    </button>
+                    <span className="min-w-[2rem] text-center">{item.quantity}</span>
+                    <button 
+                      onClick={() => updateQuantity(item.cart_item_id, item.quantity + 1)} 
+                      className="p-1 border rounded-md hover:bg-gray-100"
+                      disabled={loading}
+                    >
+                      <Plus size={16} />
+                    </button>
+                  </div>
+                  <button 
+                    onClick={() => removeFromCart(item.cart_item_id)} 
+                    className="text-red-500 hover:text-red-700"
+                    disabled={loading}
+                  >
+                    <Trash2 size={20} />
                   </button>
                 </div>
               </div>
+            ))}
+          </div>
+        </div>
 
-              {/* Trust Badges */}
-              <div className="mt-6 pt-6 border-t text-sm text-gray-600 space-y-2">
-                <p>✓ Secure checkout</p>
-                <p>✓ 30-day returns</p>
-                <p>✓ Free shipping over KES 5000</p>
-              </div>
+        {/* Cart Summary */}
+        <div className="w-full lg:w-1/3">
+          <div className="p-6 border rounded-md bg-gray-50">
+            <h2 className="text-2xl font-bold mb-4">Summary</h2>
+            <div className="flex justify-between mb-2">
+              <span>Total Items:</span>
+              <span>{totalItems}</span>
             </div>
+            <div className="flex justify-between font-bold text-xl mb-4">
+              <span>Total Price:</span>
+              <span>KES {parseFloat(totalPrice || cart?.total_price || 0).toFixed(2)}</span>
+            </div>
+            <Link 
+              to="/checkout" 
+              className="w-full bg-blue-500 text-white font-bold py-3 px-4 rounded-md hover:bg-blue-600 text-center block disabled:opacity-50"
+              onClick={(e) => {
+                if (!cart || !cart.items || cart.items.length === 0) {
+                  e.preventDefault();
+                  alert('Your cart is empty');
+                }
+              }}
+            >
+              Proceed to Checkout
+            </Link>
+            <button 
+              onClick={async () => {
+                if (window.confirm('Are you sure you want to clear your cart?')) {
+                  await clearCart();
+                }
+              }} 
+              className="w-full mt-4 bg-red-500 text-white font-bold py-2 px-4 rounded-md hover:bg-red-600 disabled:opacity-50"
+              disabled={loading}
+            >
+              Clear Cart
+            </button>
           </div>
         </div>
       </div>
     </div>
   );
-}
+};
+
+export default Cart;

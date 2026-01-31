@@ -35,11 +35,3 @@ class CustomUser(AbstractUser):
     def __str__(self):
         return f"{self.first_name} {self.last_name} ({self.user_type})"
 
-        class Vendor(models.model):
-            user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='vendor_profile')
-            shop_name = model.CharField(max_length=255)
-            is_active = models.BooleanField(default=true)
-            created_at = models.DateTimeField(auto_now_add=true)
-
-            def __str__(self):
-                return self.shop_name

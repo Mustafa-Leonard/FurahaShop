@@ -77,7 +77,7 @@ function AppLayout() {
   const isAdminPage = location.pathname.startsWith('/admin');
   
   return (
-    <div className="flex flex-col min-h-screen bg-background text-text_dark font-sans">
+    <div className="flex flex-col min-h-screen bg-background text-foreground dark:text-foreground-dark font-sans">
       {!isAdminPage && <Navbar />}
       <main className="grow">
         <AppRoutes />

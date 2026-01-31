@@ -17,7 +17,7 @@ class VendorSerializer(serializers.ModelSerializer):
         read_only_fields = ['vendor_id', 'created_at', 'updated_at', 'total_products', 'total_sales', 'rating']
     
     def get_user_details(self, obj):
-        from accounts.serializers import CustomUserSerializer
+        from apps.accounts.serializers import CustomUserSerializer
         return CustomUserSerializer(obj.user).data
 
 

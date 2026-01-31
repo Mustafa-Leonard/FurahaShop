@@ -22,8 +22,8 @@ class DashboardViewSet(viewsets.ViewSet):
                 status=status.HTTP_403_FORBIDDEN
             )
         
-        from orders.models import OrderItem, Order
-        from products.models import Product
+        from apps.orders.models import OrderItem, Order
+        from apps.products.models import Product
         
         # Calculate metrics for last 30 days
         thirty_days_ago = datetime.now() - timedelta(days=30)
@@ -60,10 +60,10 @@ class DashboardViewSet(viewsets.ViewSet):
                 status=status.HTTP_403_FORBIDDEN
             )
         
-        from orders.models import Order
-        from accounts.models import CustomUser
-        from products.models import Product
-        from vendors.models import Vendor
+        from apps.orders.models import Order
+        from apps.accounts.models import CustomUser
+        from apps.products.models import Product
+        from apps.vendors.models import Vendor
         
         # Calculate metrics
         total_users = CustomUser.objects.count()
@@ -87,7 +87,7 @@ class DashboardViewSet(viewsets.ViewSet):
     @action(detail=False, methods=['get'])
     def customer_dashboard(self, request):
         """Get customer dashboard"""
-        from orders.models import Order
+        from apps.orders.models import Order
         
         customer = request.user
         total_orders = Order.objects.filter(customer=customer).count()
@@ -98,7 +98,7 @@ class DashboardViewSet(viewsets.ViewSet):
         
         recent_orders = Order.objects.filter(customer=customer).order_by('-created_at')[:5]
         
-        from .serializers import OrderSerializer
+        from apps.orders.serializers import OrderSerializer
         
         return Response({
             'customer_name': customer.get_full_name(),

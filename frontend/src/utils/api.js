@@ -1,349 +1,169 @@
-// API Configuration and utility functions
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+import axios from 'axios';
 
-console.log('API Base URL:', API_BASE_URL);
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
 
-// Request interceptor with auth token
-export const fetchWithAuth = async (url, options = {}) => {
-  const token = localStorage.getItem('authToken');
-  const headers = {
+const api = axios.create({
+  baseURL: API_URL,
+  headers: {
     'Content-Type': 'application/json',
-    ...options.headers,
-  };
+  },
+});
 
+// Request interceptor - add token to all requests
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('authToken') || localStorage.getItem('token');
   if (token) {
-    headers['Authorization'] = `Token ${token}`;
-    console.log('Token sent for request:', url);
+    // Django REST Framework uses 'Token' prefix, not 'Bearer'
+    config.headers.Authorization = `Token ${token}`;
   }
+  return config;
+});
 
-  try {
-    const response = await fetch(`${API_BASE_URL}${url}`, {
-      ...options,
-      headers,
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      
-      // Handle 401 Unauthorized - token is invalid or expired
-      if (response.status === 401) {
-        console.error('401 Unauthorized - removing token');
-        localStorage.removeItem('authToken');
-        localStorage.removeItem('user');
-        // Only redirect if we're not already on the login page
-        if (window.location.pathname !== '/login') {
-          window.location.href = '/login';
-        }
+// Response interceptor - handle 401 errors
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('authToken');
+      localStorage.removeItem('token');
+      // Redirect to login if not already there
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login';
       }
-      
-      throw new Error(errorData.detail || errorData.error || `API Error: ${response.status} ${response.statusText}`);
     }
-
-    return response.json();
-  } catch (error) {
-    console.error('API Error:', error);
-    throw error;
+    return Promise.reject(error);
   }
-};
+);
 
-// API endpoints - matching Django DRF viewsets
-export const API = {
-  // Auth - using custom login endpoint
-  login: (credentials) => {
-    // Use email or username field - try email first
-    const loginData = {
-      username: credentials.email || credentials.username,
-      password: credentials.password,
-    };
-    return fetch(`${API_BASE_URL}/users/login/`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(loginData),
-    })
-      .then(r => {
-        if (!r.ok) {
-          return r.json().then(errorData => {
-            console.error('Login error response:', errorData);
-            const errorMsg = errorData.error || errorData.detail || 'Invalid credentials';
-            throw new Error(errorMsg);
-          }).catch((err) => {
-            if (err instanceof SyntaxError) {
-              throw new Error('Login server error');
-            }
-            throw err;
-          });
-        }
-        return r.json();
-      })
-      .catch(error => {
-        console.error('Login error:', error);
-        throw error;
-      });
+export default {
+  // Authentication
+  register: (data) => api.post('/users/register/', data).then((res) => res.data),
+  login: (data) => {
+    // Support both email and username login
+    const loginData = data.email ? { username: data.email, password: data.password } : data;
+    return api.post('/users/login/', loginData).then((res) => res.data);
   },
-
-  register: (data) => {
-    // Ensure password_confirm is included for Django backend
-    const registrationData = {
-      ...data,
-      password_confirm: data.password || data.confirmPassword,
-    };
-    
-    return fetch(`${API_BASE_URL}/users/register/`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(registrationData),
-    })
-      .then(r => {
-        if (!r.ok) {
-          return r.json().then(errorData => {
-            const errorMsg = errorData.detail || 
-                           Object.values(errorData).flat().join(', ') ||
-                           'Registration failed';
-            throw new Error(errorMsg);
-          });
-        }
-        return r.json();
-      })
-      .catch(error => {
-        console.error('Registration error:', error);
-        throw error;
-      });
-  },
-
-  logout: () => fetchWithAuth('/users/logout/', { method: 'POST' }),
-  getCurrentUser: () => fetchWithAuth('/users/me/'),
-  updateProfile: (data) => fetchWithAuth('/users/me/', { method: 'PUT', body: JSON.stringify(data) }),
-
+  logout: () => api.post('/users/logout/').then((res) => res.data),
+  getCurrentUser: () => api.get('/users/me/').then((res) => res.data),
+  updateProfile: (userId, data) => api.put(`/users/${userId}/update_profile/`, data).then((res) => res.data),
+  
   // Products
-  getProducts: (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return fetchWithAuth(`/products/?${query}`);
-  },
-  getProductById: (id) => fetchWithAuth(`/products/${id}/`),
-  searchProducts: (query) => fetchWithAuth(`/products/?search=${query}`),
-  getCategories: () => fetchWithAuth('/categories/'),
-  getCategoryProducts: (categoryId) => fetchWithAuth(`/categories/${categoryId}/products/`),
-  getProductReviews: (productId) => fetchWithAuth(`/products/${productId}/reviews/`),
-  createReview: (productId, data) => fetchWithAuth(`/products/${productId}/reviews/`, { method: 'POST', body: JSON.stringify(data) }),
-
+  getProducts: (params) => api.get('/products/', { params }).then((res) => res.data),
+  getProduct: (slug) => api.get(`/products/${slug}/`).then((res) => res.data),
+  getProductById: (id) => api.get(`/products/${id}/`).then((res) => res.data), // Alias for getProduct
+  getProductReviews: (productId) => api.get(`/products/${productId}/reviews/`).then((res) => res.data),
+  createProduct: (data) => api.post('/products/', data).then((res) => res.data),
+  updateProduct: (slug, data) => api.put(`/products/${slug}/`, data).then((res) => res.data),
+  deleteProduct: (slug) => api.delete(`/products/${slug}/`).then((res) => res.data),
+  getFeaturedProducts: () => api.get('/products/featured/').then((res) => res.data),
+  getBestsellers: () => api.get('/products/bestsellers/').then((res) => res.data),
+  getTopRated: () => api.get('/products/top_rated/').then((res) => res.data),
+  
+  // Categories
+  getAllCategories: () => api.get('/categories/').then((res) => res.data),
+  getCategories: () => api.get('/categories/').then((res) => res.data), // Alias for getAllCategories
+  getCategory: (slug) => api.get(`/categories/${slug}/`).then((res) => res.data),
+  createCategory: (data) => api.post('/categories/', data).then((res) => res.data),
+  updateCategory: (slug, data) => api.put(`/categories/${slug}/`, data).then((res) => res.data),
+  deleteCategory: (slug) => api.delete(`/categories/${slug}/`).then((res) => res.data),
+  getRootCategories: () => api.get('/categories/root_categories/').then((res) => res.data),
+  getCategoryChildren: (slug) => api.get(`/categories/${slug}/children/`).then((res) => res.data),
+  getCategoryProducts: (slug) => api.get(`/categories/${slug}/products/`).then((res) => res.data),
+  
   // Cart
-  getCart: () => fetchWithAuth('/cart/'),
-  addToCart: (productId, quantity) => fetchWithAuth('/cart/', { method: 'POST', body: JSON.stringify({ product: productId, quantity }) }),
-  updateCartItem: (cartItemId, quantity) => fetchWithAuth(`/cart/${cartItemId}/`, { method: 'PUT', body: JSON.stringify({ quantity }) }),
-  removeFromCart: (cartItemId) => fetchWithAuth(`/cart/${cartItemId}/`, { method: 'DELETE' }),
-  clearCart: () => fetchWithAuth('/cart/clear/', { method: 'POST' }),
-
+  getCart: () => api.get('/cart/get_cart/').then((res) => res.data),
+  addToCart: (productId, quantity) => api.post('/cart/add_item/', { product_id: productId, quantity }).then((res) => res.data),
+  removeFromCart: (cartItemId) => api.post('/cart/remove_item/', { cart_item_id: cartItemId }).then((res) => res.data),
+  updateCartItem: (cartItemId, quantity) => api.post('/cart/update_item/', { cart_item_id: cartItemId, quantity }).then((res) => res.data),
+  clearCart: () => api.post('/cart/clear_cart/').then((res) => res.data),
+  
   // Orders
-  getOrders: () => fetchWithAuth('/orders/'),
-  getOrderById: (orderId) => fetchWithAuth(`/orders/${orderId}/`),
-  createOrder: (data) => fetchWithAuth('/orders/', { method: 'POST', body: JSON.stringify(data) }),
-  updateOrder: (orderId, data) => fetchWithAuth(`/orders/${orderId}/`, { method: 'PUT', body: JSON.stringify(data) }),
-  getOrderStatus: (orderId) => fetchWithAuth(`/orders/${orderId}/status/`),
-  cancelOrder: (orderId) => fetchWithAuth(`/orders/${orderId}/cancel/`, { method: 'POST' }),
-
+  getOrders: (params) => api.get('/orders/', { params }).then((res) => res.data),
+  getAllOrders: (params) => api.get('/orders/', { params }).then((res) => res.data), // Alias for getOrders
+  getOrder: (orderId) => api.get(`/orders/${orderId}/`).then((res) => res.data),
+  getOrderById: (orderId) => api.get(`/orders/${orderId}/`).then((res) => res.data), // Alias for getOrder
+  createOrder: (data) => api.post('/orders/', data).then((res) => res.data),
+  updateOrder: (orderId, data) => api.put(`/orders/${orderId}/`, data).then((res) => res.data),
+  cancelOrder: (orderId) => api.post(`/orders/${orderId}/cancel_order/`).then((res) => res.data),
+  getMyOrders: () => api.get('/orders/my_orders/').then((res) => res.data),
+  getOrderHistory: () => api.get('/orders/my_orders/').then((res) => res.data), // Alias for getMyOrders
+  
+  // Reviews
+  getReviews: (params) => api.get('/reviews/', { params }).then((res) => res.data),
+  getReview: (reviewId) => api.get(`/reviews/${reviewId}/`).then((res) => res.data),
+  createReview: (data) => api.post('/reviews/', data).then((res) => res.data),
+  updateReview: (reviewId, data) => api.put(`/reviews/${reviewId}/`, data).then((res) => res.data),
+  deleteReview: (reviewId) => api.delete(`/reviews/${reviewId}/`).then((res) => res.data),
+  markReviewHelpful: (reviewId) => api.post(`/reviews/${reviewId}/mark_helpful/`).then((res) => res.data),
+  markReviewUnhelpful: (reviewId) => api.post(`/reviews/${reviewId}/mark_unhelpful/`).then((res) => res.data),
+  
+  // Review Replies
+  getReviewReplies: (params) => api.get('/review-replies/', { params }).then((res) => res.data),
+  createReviewReply: (data) => api.post('/review-replies/', data).then((res) => res.data),
+  updateReviewReply: (replyId, data) => api.put(`/review-replies/${replyId}/`, data).then((res) => res.data),
+  deleteReviewReply: (replyId) => api.delete(`/review-replies/${replyId}/`).then((res) => res.data),
+  
+  // Vendors
+  getVendors: (params) => api.get('/vendors/', { params }).then((res) => res.data),
+  getVendor: (vendorId) => api.get(`/vendors/${vendorId}/`).then((res) => res.data),
+  getMyVendor: () => api.get('/vendors/my_vendor/').then((res) => res.data),
+  createVendor: (data) => api.post('/vendors/', data).then((res) => res.data),
+  updateVendor: (vendorId, data) => api.put(`/vendors/${vendorId}/`, data).then((res) => res.data),
+  getVendorProducts: (vendorId) => api.get(`/vendors/${vendorId}/products/`).then((res) => res.data),
+  getVendorStatistics: (vendorId) => api.get(`/vendors/${vendorId}/statistics/`).then((res) => res.data),
+  
   // Payments
-  initiatePayment: (orderId, data) => fetchWithAuth(`/payments/${orderId}/initiate/`, { method: 'POST', body: JSON.stringify(data) }),
-  verifyPayment: (orderId, data) => fetchWithAuth(`/payments/${orderId}/verify/`, { method: 'POST', body: JSON.stringify(data) }),
-
-  // Dashboard (Customer)
-  getDashboardStats: () => fetchWithAuth('/dashboard/'),
-  getOrderHistory: () => fetchWithAuth('/dashboard/orders/'),
-  getWishlist: () => fetchWithAuth('/dashboard/wishlist/'),
-  addToWishlist: (productId) => fetchWithAuth('/dashboard/wishlist/', { method: 'POST', body: JSON.stringify({ product_id: productId }) }),
-  removeFromWishlist: (productId) => fetchWithAuth(`/dashboard/wishlist/${productId}/`, { method: 'DELETE' }),
-
-  // Vendor Dashboard
-  getVendorDashboard: () => fetchWithAuth('/vendors/dashboard/'),
-  getVendorProducts: () => fetchWithAuth('/products/'),
-  createProduct: (data) => fetchWithAuth('/products/', { method: 'POST', body: JSON.stringify(data) }),
-  updateProduct: (productSlug, data) => fetchWithAuth(`/products/${productSlug}/`, { method: 'PATCH', body: JSON.stringify(data) }),
-  deleteProduct: (productSlug) => fetchWithAuth(`/products/${productSlug}/`, { method: 'DELETE' }),
-  getVendorOrders: () => fetchWithAuth('/vendors/orders/'),
-  updateOrderStatus: (orderId, status) => fetchWithAuth(`/vendors/orders/${orderId}/status/`, { method: 'PUT', body: JSON.stringify({ status }) }),
-
+  getPayments: (params) => api.get('/payments/', { params }).then((res) => res.data),
+  getPayment: (paymentId) => api.get(`/payments/${paymentId}/`).then((res) => res.data),
+  initiatePayment: (data) => api.post('/payments/initiate_payment/', data).then((res) => res.data),
+  confirmPayment: (paymentId) => api.post(`/payments/${paymentId}/confirm_payment/`).then((res) => res.data),
+  refundPayment: (paymentId) => api.post(`/payments/${paymentId}/refund_payment/`).then((res) => res.data),
+  getPaymentMethods: () => api.get('/payment-methods/').then((res) => res.data),
+  
+  // Dashboard
+  getVendorDashboard: () => api.get('/dashboard/vendor_dashboard/').then((res) => res.data),
+  getAdminDashboard: () => api.get('/dashboard/admin_dashboard/').then((res) => res.data),
+  getCustomerDashboard: () => api.get('/dashboard/customer_dashboard/').then((res) => res.data),
+  getDashboardStats: () => api.get('/dashboard/customer_dashboard/').then((res) => res.data), // Alias for getCustomerDashboard
+  getActivityLogs: (params) => api.get('/activity-logs/', { params }).then((res) => res.data),
+  
+  // Wishlist (placeholder - implement if backend supports it)
+  getWishlist: () => Promise.resolve({ results: [] }), // TODO: Implement when backend supports wishlist
+  
+  // Vendor specific
+  getVendorProducts: () => {
+    // Get current user's vendor profile and then their products
+    return api.get('/vendors/my_vendor/').then((vendor) => {
+      return api.get(`/vendors/${vendor.vendor_id}/products/`).then((res) => res.data);
+    });
+  },
+  getVendorOrders: () => {
+    // Get orders that contain items from the vendor's products
+    return api.get('/orders/my_orders/').then((res) => res.data);
+  },
+  
+  // Admin Users
+  getUsers: (params) => api.get('/admin/users/', { params }).then((res) => res.data),
+  getUser: (userId) => api.get(`/admin/users/${userId}/`).then((res) => res.data),
+  createUser: (data) => api.post('/admin/users/', data).then((res) => res.data),
+  updateUser: (userId, data) => api.put(`/admin/users/${userId}/`, data).then((res) => res.data),
+  deleteUser: (userId) => api.delete(`/admin/users/${userId}/`).then((res) => res.data),
+  
   // File Upload Methods
-  createProductWithFile: (formData) => {
-    const authToken = localStorage.getItem('authToken');
-    console.log('Token from localStorage:', authToken ? `${authToken.substring(0, 10)}...` : 'NOT FOUND');
-
-    // Create a new FormData with main_image instead of image
-    const submitData = new FormData();
-    for (let [key, value] of formData.entries()) {
-      if (key === 'image' && value instanceof File) {
-        // Map image field to main_image for backend
-        submitData.append('main_image', value);
-      } else if (key === 'image') {
-        // Skip non-File image values
-        continue;
-      } else {
-        submitData.append(key, value);
-      }
-    }
-
-    const headers = {};
-    if (authToken) {
-      headers['Authorization'] = `Token ${authToken}`;
-      console.log('Authorization header set:', headers['Authorization'].substring(0, 20) + '...');
-    } else {
-      console.warn('No token found - request will be unauthorized');
-    }
-
-    console.log('Request to:', `${API_BASE_URL}/vendors/products/`);
-    console.log('Headers:', headers);
-
-    return fetch(`${API_BASE_URL}/products/`, {
-      method: 'POST',
-      headers: headers,
-      body: submitData,
-    })
-      .then(r => {
-        if (!r.ok) {
-          return r.json().then(errorData => {
-            console.error('Backend error details:', errorData);
-            const messages = Object.entries(errorData)
-              .map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(', ') : value}`)
-              .join(' | ');
-            throw new Error(messages || `Upload failed: ${r.status}`);
-          }).catch(err => {
-            console.error('Error parsing backend response:', err);
-            throw new Error(`Upload failed: ${r.status}`);
-          });
-        }
-        return r.json();
-      })
-      .catch(error => {
-        console.error('Product upload error:', error);
-        throw error;
-      });
-  },
-
-  updateProductWithFile: (productSlug, formData) => {
-    // Get token from localStorage
-    const authToken = localStorage.getItem('authToken');
-    
-    // Create a new FormData with main_image instead of image
-    const submitData = new FormData();
-    for (let [key, value] of formData.entries()) {
-      if (key === 'image' && value instanceof File) {
-        // Map image field to main_image for backend
-        submitData.append('main_image', value);
-      } else if (key === 'image') {
-        // Skip non-File image values
-        continue;
-      } else {
-        submitData.append(key, value);
-      }
-    }
-    
-    const headers = {};
-    if (authToken) {
-      headers['Authorization'] = `Token ${authToken}`;
-    }
-    
-    return fetch(`${API_BASE_URL}/products/${productSlug}/`, {
-      method: 'PATCH',
-      headers: headers,
-      body: submitData,
-    })
-      .then(r => {
-        if (!r.ok) {
-          return r.json().then(errorData => {
-            throw new Error(errorData.detail || errorData.error || `Update failed: ${r.status}`);
-          }).catch(err => {
-            if (err instanceof SyntaxError) {
-              throw new Error('Update failed');
-            }
-            throw err;
-          });
-        }
-        return r.json();
-      })
-      .catch(error => {
-        console.error('Product update error:', error);
-        throw error;
-      });
-  },
-
-  // Categories (Admin)
-  createCategory: (data) => fetchWithAuth('/categories/', { method: 'POST', body: JSON.stringify(data) }),
-  updateCategory: (categoryId, data) => fetchWithAuth(`/categories/${categoryId}/`, { method: 'PUT', body: JSON.stringify(data) }),
-  deleteCategory: (categoryId) => fetchWithAuth(`/categories/${categoryId}/`, { method: 'DELETE' }),
-
-  // Categories with file uploads
-  createCategoryWithFile: (formData) => {
-    const token = localStorage.getItem('authToken');
-    const headers = {};
-    
-    if (token) {
-      headers['Authorization'] = `Token ${token}`;
-    }
-    
-    return fetch(`${API_BASE_URL}/categories/`, {
-      method: 'POST',
-      headers,
-      body: formData, // FormData is automatically multipart/form-data
-    })
-      .then(r => {
-        if (!r.ok) {
-          throw new Error(`API Error: ${r.status}`);
-        }
-        return r.json();
-      })
-      .catch(error => {
-        console.error('Category creation error:', error);
-        throw error;
-      });
-  },
-
-  updateCategoryWithFile: (categoryId, formData) => {
-    const token = localStorage.getItem('authToken');
-    const headers = {};
-    
-    if (token) {
-      headers['Authorization'] = `Token ${token}`;
-    }
-    
-    return fetch(`${API_BASE_URL}/categories/${categoryId}/`, {
-      method: 'PUT',
-      headers,
-      body: formData, // FormData is automatically multipart/form-data
-    })
-      .then(r => {
-        if (!r.ok) {
-          throw new Error(`API Error: ${r.status}`);
-        }
-        return r.json();
-      })
-      .catch(error => {
-        console.error('Category update error:', error);
-        throw error;
-      });
-  },
-
-  // Get root categories only (for hierarchical view)
-  getRootCategories: () => fetchWithAuth('/categories/root_categories/'),
-  
-  // Get all categories (for parent selection dropdowns, etc.)
-  getAllCategories: () => fetchWithAuth('/categories/'),
-  
-  // Get children of a specific category
-  getCategoryChildren: (slug) => fetchWithAuth(`/categories/${slug}/children/`),
-  
-  // Smart search with aliases
-  searchCategoriesSmartly: (query) => fetchWithAuth(`/categories/search_smart/?search=${query}`),
-
-  // Admin Dashboard
-  getAdminDashboard: () => fetchWithAuth('/admin/dashboard/'),
-  getUsers: (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return fetchWithAuth(`/admin/users/?${query}`);
-  },
-  updateUser: (userId, data) => fetchWithAuth(`/admin/users/${userId}/`, { method: 'PUT', body: JSON.stringify(data) }),
-  getAllOrders: (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return fetchWithAuth(`/admin/orders/?${query}`);
-  },
-  getReports: (type) => fetchWithAuth(`/admin/reports/${type}/`),
+  createProductWithFile: (formData, onUploadProgress) => api.post('/products/', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    onUploadProgress,
+  }).then((res) => res.data),
+  updateProductWithFile: (slug, formData, onUploadProgress) => api.put(`/products/${slug}/`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    onUploadProgress,
+  }).then((res) => res.data),
+  createCategoryWithFile: (formData, onUploadProgress) => api.post('/categories/', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    onUploadProgress,
+  }).then((res) => res.data),
+  updateCategoryWithFile: (slug, formData, onUploadProgress) => api.put(`/categories/${slug}/`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    onUploadProgress,
+  }).then((res) => res.data),
 };
-
-export default API;

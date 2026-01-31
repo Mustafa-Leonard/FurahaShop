@@ -12,16 +12,16 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const checkAuth = async () => {
       try {
-        const token = localStorage.getItem('authToken');
-        if (token) {
-          console.log('Token found, fetching user data...');
-          const userData = await API.getCurrentUser();
-          console.log('User data fetched:', userData);
-          setUser(userData);
-          setIsAuthenticated(true);
-        } else {
-          setIsAuthenticated(false);
-        }
+      const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+      if (token) {
+        console.log('Token found, fetching user data...');
+        const userData = await API.getCurrentUser();
+        console.log('User data fetched:', userData);
+        setUser(userData);
+        setIsAuthenticated(true);
+      } else {
+        setIsAuthenticated(false);
+      }
       } catch (err) {
         console.error('Auth check failed:', err);
         localStorage.removeItem('authToken');
@@ -31,13 +31,13 @@ export const AuthProvider = ({ children }) => {
         setLoading(false);
       }
     };
-
     checkAuth();
   }, []);
 
   const login = async (email, password) => {
     try {
       setError(null);
+      setLoading(true);
       console.log('Attempting login with:', email);
       const response = await API.login({ email, password });
       console.log('Login response:', response);
@@ -45,6 +45,7 @@ export const AuthProvider = ({ children }) => {
       // Save the token
       if (response.token) {
         localStorage.setItem('authToken', response.token);
+        localStorage.setItem('token', response.token); // Also save as 'token' for compatibility
         console.log('Token saved:', response.token.substring(0, 10) + '...');
       }
       
@@ -67,29 +68,43 @@ export const AuthProvider = ({ children }) => {
       
       return response;
     } catch (err) {
-      const errorMsg = err.message || 'Login failed';
+      const errorMsg = err.response?.data?.error || err.response?.data?.message || err.message || 'Login failed. Please check your credentials.';
       setError(errorMsg);
       setIsAuthenticated(false);
-      throw err;
+      throw new Error(errorMsg);
+    } finally {
+      setLoading(false);
     }
   };
 
   const register = async (data) => {
     try {
       setError(null);
+      setLoading(true);
       const response = await API.register(data);
       // Assuming register returns token and user
       if (response.token) {
         localStorage.setItem('authToken', response.token);
+        localStorage.setItem('token', response.token); // Also save as 'token' for compatibility
         setUser(response.user || data);
         setIsAuthenticated(true);
+        
+        // Fetch fresh user data to ensure sync
+        try {
+          const userData = await API.getCurrentUser();
+          setUser(userData);
+        } catch (err) {
+          console.warn('Could not fetch fresh user data:', err);
+        }
       }
       return response;
     } catch (err) {
-      const errorMsg = err.message || 'Registration failed';
+      const errorMsg = err.response?.data?.error || err.response?.data?.message || err.message || 'Registration failed. Please check your information.';
       setError(errorMsg);
       setIsAuthenticated(false);
-      throw err;
+      throw new Error(errorMsg);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -100,6 +115,7 @@ export const AuthProvider = ({ children }) => {
       console.error('Logout failed:', err);
     } finally {
       localStorage.removeItem('authToken');
+      localStorage.removeItem('token');
       setUser(null);
       setIsAuthenticated(false);
     }

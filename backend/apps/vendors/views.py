@@ -43,7 +43,7 @@ class VendorViewSet(viewsets.ModelViewSet):
         vendor = self.get_object()
         products = vendor.products.all()
         
-        from products.serializers import ProductSerializer
+        from apps.products.serializers import ProductSerializer
         serializer = ProductSerializer(products, many=True)
         return Response(serializer.data)
     

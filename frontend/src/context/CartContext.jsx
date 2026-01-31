@@ -1,132 +1,169 @@
-import React, { useState, useEffect, createContext } from 'react';
+import React, { useState, useEffect, createContext, useCallback, useContext, useMemo } from 'react';
 import API from '../utils/api';
-import { useAuth } from '../hooks/useAuth'; // Import useAuth
+import { AuthContext } from './AuthContext.jsx';
 
 export const CartContext = createContext();
 
 export const CartProvider = ({ children }) => {
-  const [cart, setCart] = useState(() => {
-    try {
-      const localData = localStorage.getItem('cart');
-      return localData ? JSON.parse(localData) : null;
-    } catch (error) {
-      console.error("Could not parse cart from localStorage", error);
-      return null;
-    }
-  });
+  const [cart, setCart] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const { user, isAuthenticated } = useAuth(); // Get user and isAuthenticated from useAuth
+  
+  // Safely get auth context
+  const authContext = useContext(AuthContext);
+  const user = authContext?.user || null;
+  const isAuthenticated = authContext?.isAuthenticated || false;
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('cart', JSON.stringify(cart));
-    } catch (error) {
-      console.error("Could not save cart to localStorage", error);
+  const fetchCart = useCallback(async () => {
+    if (!isAuthenticated) {
+      setCart(null);
+      return;
     }
-  }, [cart]);
-
-  const fetchCart = async () => {
     try {
       setLoading(true);
+      setError(null);
       const cartData = await API.getCart();
       setCart(cartData);
     } catch (err) {
       console.error('Failed to fetch cart:', err);
-      setError(err.message);
+      setError(err.response?.data?.error || err.message || 'Failed to load cart');
+      setCart(null);
     } finally {
       setLoading(false);
     }
-  };
+  }, [isAuthenticated]);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      fetchCart();
-    }
-  }, [isAuthenticated]); // Re-fetch cart when authentication status changes
+    fetchCart();
+  }, [fetchCart]);
 
   useEffect(() => {
     let ws = null;
-    if (isAuthenticated && user) {
-      // Assuming a token is stored in localStorage after login
-      const token = localStorage.getItem('token');
-      const wsUrl = `ws://localhost:8000/ws/cart/?token=${token}`; // Pass token as query parameter
+    let reconnectInterval = null;
+
+    const connect = () => {
+      if (!isAuthenticated || !user) return;
+
+      const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+      if (!token) return;
+
+      const wsUrl = `ws://localhost:8000/ws/cart/?token=${token}`;
       ws = new WebSocket(wsUrl);
 
       ws.onopen = () => {
         console.log('Cart WebSocket Connected');
+        if (reconnectInterval) {
+          clearInterval(reconnectInterval);
+          reconnectInterval = null;
+        }
       };
 
       ws.onmessage = (event) => {
-        const data = JSON.parse(event.data);
-        if (data.type === 'cart_update') {
-          setCart(data.message);
+        try {
+            const data = JSON.parse(event.data);
+            if (data.type === 'cart_update') {
+              setCart(data.message);
+            }
+        } catch(e) {
+            console.error('Error parsing websocket message', e)
         }
       };
 
       ws.onerror = (err) => {
         console.error('Cart WebSocket Error:', err);
+        ws.close();
       };
 
       ws.onclose = () => {
-        console.log('Cart WebSocket Disconnected');
+        console.log('Cart WebSocket Disconnected. Attempting to reconnect...');
+        if (!reconnectInterval) {
+          reconnectInterval = setInterval(() => {
+            connect();
+          }, 5000);
+        }
       };
-    }
+    };
+
+    connect();
 
     return () => {
       if (ws) {
         ws.close();
       }
+      if (reconnectInterval) {
+        clearInterval(reconnectInterval);
+      }
     };
-  }, [isAuthenticated, user]); // Reconnect WebSocket if auth status or user changes
+  }, [isAuthenticated, user]);
 
-  const addToCart = async (productId, quantity = 1) => {
+  const performCartUpdate = async (updateAction) => {
+    if (!isAuthenticated) {
+      setError("User is not authenticated. Please login to continue.");
+      throw new Error("User is not authenticated");
+    }
     try {
       setError(null);
-      const updatedCart = await API.addToCart(productId, quantity);
+      setLoading(true);
+      const updatedCart = await updateAction();
       setCart(updatedCart);
+      return updatedCart;
     } catch (err) {
-      setError(err.message);
+      const errorMsg = err.response?.data?.error || err.message || 'Failed to update cart';
+      setError(errorMsg);
+      // Refetch cart on error to ensure consistency
+      if (isAuthenticated) {
+        await fetchCart();
+      }
       throw err;
+    } finally {
+      setLoading(false);
     }
+  };
+
+  const addToCart = async (productId, quantity = 1) => {
+    await performCartUpdate(() => API.addToCart(productId, quantity));
   };
 
   const removeFromCart = async (cartItemId) => {
-    try {
-      setError(null);
-      const updatedCart = await API.removeFromCart(cartItemId);
-      setCart(updatedCart);
-    } catch (err) {
-      setError(err.message);
-      throw err;
-    }
+    await performCartUpdate(() => API.removeFromCart(cartItemId));
   };
 
   const updateQuantity = async (cartItemId, quantity) => {
-    try {
-      setError(null);
-      const updatedCart = await API.updateCartItem(cartItemId, quantity);
-      setCart(updatedCart);
-    } catch (err) {
-      setError(err.message);
-      throw err;
-    }
+    await performCartUpdate(() => API.updateCartItem(cartItemId, quantity));
   };
 
   const clearCart = async () => {
-    try {
-      setError(null);
-      await API.clearCart();
-      setCart(null);
-      localStorage.removeItem('cart');
-    } catch (err) {
-      setError(err.message);
-      throw err;
-    }
+    await performCartUpdate(() => API.clearCart());
   };
 
-  const totalItems = cart?.items?.reduce((sum, item) => sum + item.quantity, 0) || 0;
-  const totalPrice = cart?.total_price || 0;
+  // Calculate total items - handle both direct items array and nested structure
+  const totalItems = useMemo(() => {
+    if (!cart) return 0;
+    if (cart.items && Array.isArray(cart.items)) {
+      return cart.items.reduce((sum, item) => sum + (item.quantity || 0), 0);
+    }
+    if (cart.total_items !== undefined) {
+      return cart.total_items;
+    }
+    return 0;
+  }, [cart]);
+
+  // Calculate total price
+  const totalPrice = useMemo(() => {
+    if (!cart) return 0;
+    if (cart.total_price !== undefined) {
+      return parseFloat(cart.total_price) || 0;
+    }
+    // Calculate from items if total_price not available
+    if (cart.items && Array.isArray(cart.items)) {
+      return cart.items.reduce((sum, item) => {
+        const itemPrice = parseFloat(item.price_at_addition || 0);
+        const itemQuantity = item.quantity || 0;
+        return sum + (itemPrice * itemQuantity);
+      }, 0);
+    }
+    return 0;
+  }, [cart]);
 
   return (
     <CartContext.Provider value={{
