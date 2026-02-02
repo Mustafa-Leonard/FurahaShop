@@ -12,19 +12,25 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const checkAuth = async () => {
       try {
-      const token = localStorage.getItem('authToken') || localStorage.getItem('token');
-      if (token) {
-        console.log('Token found, fetching user data...');
-        const userData = await API.getCurrentUser();
-        console.log('User data fetched:', userData);
-        setUser(userData);
-        setIsAuthenticated(true);
-      } else {
-        setIsAuthenticated(false);
-      }
+        const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+        console.log('AuthContext - checkAuth - retrieved token:', token ? token.substring(0, 10) + '...' : 'None');
+        if (token) {
+          console.log('AuthContext - Token found, fetching user data...');
+          const userData = await API.getCurrentUser();
+          console.log('AuthContext - User data fetched:', userData);
+          setUser(userData);
+          setIsAuthenticated(true);
+        } else {
+          console.log('AuthContext - No token found in localStorage.');
+          setIsAuthenticated(false);
+        }
       } catch (err) {
-        console.error('Auth check failed:', err);
+        console.error('AuthContext - Auth check failed:', err);
+        if (err.response) {
+            console.error('AuthContext - Auth check failed response:', err.response);
+        }
         localStorage.removeItem('authToken');
+        localStorage.removeItem('token');
         setUser(null);
         setIsAuthenticated(false);
       } finally {
@@ -38,21 +44,21 @@ export const AuthProvider = ({ children }) => {
     try {
       setError(null);
       setLoading(true);
-      console.log('Attempting login with:', email);
+      console.log('AuthContext - Attempting login with:', email);
       const response = await API.login({ email, password });
-      console.log('Login response:', response);
+      console.log('AuthContext - Login response:', response);
       
       // Save the token
       if (response.token) {
         localStorage.setItem('authToken', response.token);
         localStorage.setItem('token', response.token); // Also save as 'token' for compatibility
-        console.log('Token saved:', response.token.substring(0, 10) + '...');
+        console.log('AuthContext - Token saved in localStorage:', localStorage.getItem('authToken') ? localStorage.getItem('authToken').substring(0, 10) + '...' : 'None');
       }
       
       // Set user data from response
       if (response.user) {
         setUser(response.user);
-        console.log('User set from response');
+        console.log('AuthContext - User set from response');
       }
       
       setIsAuthenticated(true);
@@ -61,9 +67,9 @@ export const AuthProvider = ({ children }) => {
       try {
         const userData = await API.getCurrentUser();
         setUser(userData);
-        console.log('Fresh user data fetched');
+        console.log('AuthContext - Fresh user data fetched');
       } catch (err) {
-        console.warn('Could not fetch fresh user data:', err);
+        console.warn('AuthContext - Could not fetch fresh user data:', err);
       }
       
       return response;
@@ -86,6 +92,7 @@ export const AuthProvider = ({ children }) => {
       if (response.token) {
         localStorage.setItem('authToken', response.token);
         localStorage.setItem('token', response.token); // Also save as 'token' for compatibility
+        console.log('AuthContext - Token saved after register:', localStorage.getItem('authToken') ? localStorage.getItem('authToken').substring(0, 10) + '...' : 'None');
         setUser(response.user || data);
         setIsAuthenticated(true);
         
@@ -94,7 +101,7 @@ export const AuthProvider = ({ children }) => {
           const userData = await API.getCurrentUser();
           setUser(userData);
         } catch (err) {
-          console.warn('Could not fetch fresh user data:', err);
+          console.warn('AuthContext - Could not fetch fresh user data:', err);
         }
       }
       return response;
@@ -112,10 +119,11 @@ export const AuthProvider = ({ children }) => {
     try {
       await API.logout();
     } catch (err) {
-      console.error('Logout failed:', err);
+      console.error('AuthContext - Logout failed:', err);
     } finally {
       localStorage.removeItem('authToken');
       localStorage.removeItem('token');
+      console.log('AuthContext - Token after logout:', localStorage.getItem('authToken'));
       setUser(null);
       setIsAuthenticated(false);
     }

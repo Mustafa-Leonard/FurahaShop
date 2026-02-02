@@ -12,11 +12,16 @@ export default function Orders() {
   const { user, isAuthenticated } = useAuth(); // Get user and isAuthenticated from useAuth
 
   useEffect(() => {
+    console.log('isAuthenticated:', isAuthenticated);
+    console.log('user:', user);
+
     const fetchOrders = async () => {
       try {
         setLoading(true);
-        const data = await API.getOrders();
+        const data = await API.getMyOrders(); // Changed from API.getOrders() to API.getMyOrders()
+        console.log('API.getMyOrders() returned data:', data);
         const ordersList = Array.isArray(data) ? data : data?.results || [];
+        console.log('Processed ordersList:', ordersList);
         setOrders(ordersList);
       } catch (err) {
         setError(err.message);
@@ -26,7 +31,12 @@ export default function Orders() {
       }
     };
 
-    fetchOrders();
+    if (isAuthenticated) { // Only fetch orders if authenticated
+      fetchOrders();
+    } else {
+      setLoading(false); // If not authenticated, stop loading and show no orders
+      setOrders([]);
+    }
 
     let ws = null;
     if (isAuthenticated && user) {
@@ -78,6 +88,7 @@ export default function Orders() {
     if (filter === 'all') return true;
     return order.status?.toLowerCase() === filter.toLowerCase();
   });
+  console.log('Filtered orders for rendering:', filteredOrders);
 
   const getStatusColor = (status) => {
     switch (status?.toLowerCase()) {

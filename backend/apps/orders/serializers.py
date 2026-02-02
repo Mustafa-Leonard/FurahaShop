@@ -25,7 +25,7 @@ class OrderSerializer(serializers.ModelSerializer):
             'billing_address', 'billing_city', 'billing_country', 'billing_postal_code',
             'subtotal', 'shipping_cost', 'tax_amount', 'discount_amount', 'total_amount',
             'status', 'payment_status', 'items', 'customer_notes', 'admin_notes',
-            'created_at', 'updated_at', 'estimated_delivery', 'delivered_at'
+            'created_at', 'updated_at', 'estimated_delivery', 'delivered_at', 'is_archived'
         ]
         read_only_fields = [
             'order_id', 'order_number', 'customer', 'items',

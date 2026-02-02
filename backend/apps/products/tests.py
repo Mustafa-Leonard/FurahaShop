@@ -1,9 +1,10 @@
 from django.test import TestCase
 from rest_framework.test import APITestCase, APIClient
 from rest_framework import status
-from accounts.models import CustomUser
-from vendors.models import Vendor
+from apps.accounts.models import CustomUser
+from apps.vendors.models import Vendor
 from .models import Category, Product
+import uuid
 
 
 class ProductTestCase(APITestCase):
@@ -13,24 +14,27 @@ class ProductTestCase(APITestCase):
         """Set up test data"""
         self.client = APIClient()
         
-        # Create a user and vendor
+        # Generate unique identifiers
+        unique_id = str(uuid.uuid4())
+        
+        # Create a user (vendor type) with unique credentials
         self.user = CustomUser.objects.create_user(
-            username='testvendor',
-            email='vendor@test.com',
+            username=f'testvendor_{unique_id}',
+            email=f'vendor_{unique_id}@test.com',
             password='testpass123',
             user_type='vendor'
         )
         
-        self.vendor = Vendor.objects.create(
-            user=self.user,
-            business_name='Test Store',
-            business_email='business@test.com',
-            business_phone='1234567890',
-            business_license='LIC123',
-            bank_account_name='Test Account',
-            bank_account_number='123456789',
-            bank_name='Test Bank'
-        )
+        # Retrieve the vendor profile automatically created by signal
+        self.vendor = self.user.vendor_profile
+        self.vendor.business_name = f'Test Store {unique_id}'
+        self.vendor.business_email = f'business_{unique_id}@test.com'
+        self.vendor.business_phone = '1234567890'
+        self.vendor.business_license = f'LIC{unique_id}'
+        self.vendor.bank_account_name = 'Test Account'
+        self.vendor.bank_account_number = '123456789'
+        self.vendor.bank_name = 'Test Bank'
+        self.vendor.save()
         
         # Create a category
         self.category = Category.objects.create(

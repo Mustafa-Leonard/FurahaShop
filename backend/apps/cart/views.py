@@ -1,4 +1,4 @@
-from rest_framework import viewsets, status, permissions
+from rest_framework import viewsets, status, permissions, mixins
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from .models import Cart, CartItem
@@ -19,9 +19,11 @@ def send_cart_update(user_id, cart_data):
         },
     )
 
-class CartViewSet(viewsets.ViewSet):
+class CartViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     """ViewSet for Cart operations"""
     permission_classes = [permissions.IsAuthenticated]
+    queryset = CartItem.objects.all()
+    lookup_field = 'cart_item_id'
     
     @action(detail=False, methods=['get'])
     def get_cart(self, request):
@@ -140,3 +142,18 @@ class CartViewSet(viewsets.ViewSet):
                 {'error': 'Cart not found'},
                 status=status.HTTP_404_NOT_FOUND
             )
+    
+    # Renamed retrieve_item to retrieve and removed @action decorator
+    def retrieve(self, request, *args, **kwargs):
+        """Retrieve a single item from cart by cart_item_id"""
+        cart_item_id = self.kwargs.get(self.lookup_field) # Get from kwargs
+        try:
+            cart_item = CartItem.objects.get(cart_item_id=cart_item_id, cart__user=request.user)
+            serializer = CartItemSerializer(cart_item)
+            return Response(serializer.data)
+        except CartItem.DoesNotExist:
+            return Response(
+                {'error': 'Cart item not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+

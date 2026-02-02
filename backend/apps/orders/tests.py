@@ -1,11 +1,12 @@
 from django.test import TestCase
 from rest_framework.test import APITestCase, APIClient
 from rest_framework import status
-from accounts.models import CustomUser
-from vendors.models import Vendor
-from products.models import Category, Product
-from cart.models import Cart, CartItem
+from apps.accounts.models import CustomUser
+from apps.vendors.models import Vendor
+from apps.products.models import Category, Product
+from apps.cart.models import Cart, CartItem
 from .models import Order, OrderItem
+import uuid
 
 
 class OrderTestCase(APITestCase):
@@ -15,32 +16,32 @@ class OrderTestCase(APITestCase):
         """Set up test data"""
         self.client = APIClient()
         
-        # Create customer user
+        # Create customer user with unique username and email
+        customer_unique_id = str(uuid.uuid4())
         self.customer = CustomUser.objects.create_user(
-            username='customer1',
-            email='customer@test.com',
+            username=f'customer_{customer_unique_id}',
+            email=f'customer_{customer_unique_id}@test.com',
             password='testpass123',
             user_type='customer'
         )
         
-        # Create vendor user
+        # Create vendor user with unique username and email for each test setup
+        vendor_unique_id = str(uuid.uuid4())
         self.vendor_user = CustomUser.objects.create_user(
-            username='vendor1',
-            email='vendor@test.com',
+            username=f'vendor_{vendor_unique_id}',
+            email=f'vendor_{vendor_unique_id}@test.com',
             password='testpass123',
             user_type='vendor'
         )
         
-        self.vendor = Vendor.objects.create(
-            user=self.vendor_user,
-            business_name='Test Store',
-            business_email='business@test.com',
-            business_phone='1234567890',
-            business_license='LIC123',
-            bank_account_name='Test Account',
-            bank_account_number='123456789',
-            bank_name='Test Bank'
-        )
+        # The vendor profile is automatically created by a signal (create_vendor_profile)
+        self.vendor = self.vendor_user.vendor_profile
+        # The signal sets a default business name, license, etc.
+        # We can update them if specific values are needed for tests
+        self.vendor.business_name = f'Test Store {vendor_unique_id}'
+        self.vendor.business_email = f'business_{vendor_unique_id}@test.com'
+        self.vendor.business_license = f'LIC{vendor_unique_id}'
+        self.vendor.save()
         
         # Create category and product
         self.category = Category.objects.create(
@@ -128,6 +129,39 @@ class OrderTestCase(APITestCase):
         )
         
         self.client.force_authenticate(user=self.customer)
-        response = self.client.post(f'/api/orders/{order.id}/cancel_order/', format='json')
+        response = self.client.post(f'/api/orders/{order.order_id}/cancel_order/', format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['status'], 'cancelled')
+    
+    def test_toggle_archive(self):
+        """Test toggling the is_archived status of an order"""
+        order = Order.objects.create(
+            order_number='ORD-003',
+            customer=self.customer,
+            shipping_address='456 Archive Ave',
+            shipping_city='Archive City',
+            shipping_country='Archive Country',
+            shipping_postal_code='54321',
+            shipping_phone='0987654321',
+            billing_address='456 Archive Ave',
+            billing_city='Archive City',
+            billing_country='Archive Country',
+            billing_postal_code='54321',
+            subtotal='50.00',
+            total_amount='58.00',
+            status='delivered',
+            is_archived=False # Initial state
+        )
+
+        self.client.force_authenticate(user=self.customer)
+        
+        # Archive the order
+        response = self.client.post(f'/api/orders/{order.order_id}/toggle_archive/', format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data['is_archived'])
+
+        # Unarchive the order
+        response = self.client.post(f'/api/orders/{order.order_id}/toggle_archive/', format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(response.data['is_archived'])
+

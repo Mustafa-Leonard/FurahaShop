@@ -63,7 +63,7 @@ class ProductSerializer(serializers.ModelSerializer):
     images = ProductImageSerializer(many=True, read_only=True)
     attributes = ProductAttributeSerializer(many=True, read_only=True)
     vendor_name = serializers.CharField(source='vendor.business_name', read_only=True)
-    category_name = serializers.CharField(source='category.name', read_only=True)
+    category_name = serializers.SerializerMethodField()
     discount_percentage = serializers.SerializerMethodField()
     slug = serializers.SlugField(required=False, allow_blank=True)
     sku = serializers.CharField(max_length=100, required=False, allow_blank=True)
@@ -80,6 +80,9 @@ class ProductSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['product_id', 'vendor', 'vendor_name', 'rating', 'total_sold', 'created_at', 'updated_at']
     
+    def get_category_name(self, obj):
+        return obj.category.name if obj.category else None
+
     def get_discount_percentage(self, obj):
         return obj.get_discount_percentage()
 

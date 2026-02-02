@@ -54,6 +54,7 @@ class OrderViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
     search_fields = ['order_number']
     ordering_fields = ['-created_at']
+    lookup_field = 'order_id'
     
     def get_serializer_class(self):
         if self.action == 'retrieve':
@@ -80,7 +81,10 @@ class OrderViewSet(viewsets.ModelViewSet):
                     )
                 
                 # Calculate order totals
-                subtotal = cart.get_total_price()
+                subtotal = Decimal('0')  # Can be dynamic based on location
+                for cart_item in cart.items.all():
+                    subtotal += cart_item.get_total_price()
+
                 shipping_cost = Decimal('0')  # Can be dynamic based on location
                 tax_amount = subtotal * Decimal('0.16')  # 16% VAT
                 discount_amount = Decimal('0')
@@ -153,7 +157,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         return self.update(request, *args, **kwargs)
 
     @action(detail=True, methods=['post'])
-    def cancel_order(self, request, pk=None):
+    def cancel_order(self, request, order_id=None):
         """Cancel an order"""
         order = self.get_object()
         
@@ -176,6 +180,24 @@ class OrderViewSet(viewsets.ModelViewSet):
         send_order_update(order, 'cancelled') # Send order update
         return Response(serializer.data)
     
+    @action(detail=True, methods=['post'])
+    def toggle_archive(self, request, order_id=None):
+        """Toggle the is_archived status of an order"""
+        order = self.get_object()
+
+        if order.customer != request.user and not request.user.is_staff:
+            return Response(
+                {'error': 'Permission denied'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        order.is_archived = not order.is_archived
+        order.save()
+
+        serializer = OrderDetailSerializer(order)
+        send_order_update(order, 'archived' if order.is_archived else 'unarchived')
+        return Response(serializer.data)
+
     @action(detail=False, methods=['get'])
     def my_orders(self, request):
         """Get current user's orders"""

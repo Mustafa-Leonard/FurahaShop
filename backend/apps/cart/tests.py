@@ -1,10 +1,12 @@
 from django.test import TestCase
 from rest_framework.test import APITestCase, APIClient
 from rest_framework import status
-from accounts.models import CustomUser
-from vendors.models import Vendor
-from products.models import Category, Product
+from apps.accounts.models import CustomUser
+from apps.vendors.models import Vendor
+from apps.products.models import Category, Product
 from .models import Cart, CartItem
+import uuid
+# import time # No longer needed, using uuid
 
 
 class CartTestCase(APITestCase):
@@ -14,31 +16,30 @@ class CartTestCase(APITestCase):
         """Set up test data"""
         self.client = APIClient()
         
-        # Create customer user
+        # Create customer user with unique username and email
+        customer_unique_id = str(uuid.uuid4())
         self.customer = CustomUser.objects.create_user(
-            username='customer1',
-            email='customer@test.com',
+            username=f'customer_{customer_unique_id}',
+            email=f'customer_{customer_unique_id}@test.com',
             password='testpass123'
         )
         
-        # Create vendor
+        # Create vendor with unique username and email for each test setup
+        vendor_unique_id = str(uuid.uuid4())
         vendor_user = CustomUser.objects.create_user(
-            username='vendor1',
-            email='vendor@test.com',
+            username=f'vendor_{vendor_unique_id}',
+            email=f'vendor_{vendor_unique_id}@test.com',
             password='testpass123',
             user_type='vendor'
         )
-        
-        self.vendor = Vendor.objects.create(
-            user=vendor_user,
-            business_name='Test Store',
-            business_email='business@test.com',
-            business_phone='1234567890',
-            business_license='LIC123',
-            bank_account_name='Test Account',
-            bank_account_number='123456789',
-            bank_name='Test Bank'
-        )
+        # The vendor profile is automatically created by a signal (create_vendor_profile)
+        self.vendor = vendor_user.vendor_profile
+        # The signal sets a default business name, license, etc.
+        # We can update them if specific values are needed for tests
+        self.vendor.business_name = f'Test Store {vendor_unique_id}'
+        self.vendor.business_email = f'business_{vendor_unique_id}@test.com'
+        self.vendor.business_license = f'LIC{vendor_unique_id}'
+        self.vendor.save()
         
         # Create category and product
         self.category = Category.objects.create(
@@ -56,6 +57,15 @@ class CartTestCase(APITestCase):
             sku='SKU123'
         )
     
+    def tearDown(self):
+        """Clean up test data after each test"""
+        self.customer.delete()
+        self.vendor.user.delete() # Deletes the vendor_user
+        self.vendor.delete()
+        self.category.delete()
+        self.product.delete()
+
+
     def test_get_cart(self):
         """Test getting user's cart"""
         self.client.force_authenticate(user=self.customer)
@@ -138,3 +148,30 @@ class CartTestCase(APITestCase):
         response = self.client.post('/api/cart/clear_cart/', format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['total_items'], 0)
+    
+    def test_retrieve_cart_item(self):
+        """Test retrieving a single cart item"""
+        self.client.force_authenticate(user=self.customer)
+        
+        # Add an item to the cart
+        cart = Cart.objects.create(user=self.customer)
+        cart_item = CartItem.objects.create(
+            cart=cart,
+            product=self.product,
+            quantity=3,
+            price_at_addition=self.product.price
+        )
+        
+        # Retrieve the item
+        response = self.client.get(f'/api/cart/{cart_item.cart_item_id}/', format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['cart_item_id'], str(cart_item.cart_item_id))
+        self.assertEqual(response.data['product_details']['name'], self.product.name)
+        self.assertEqual(response.data['quantity'], 3)
+        
+        # Test retrieving a non-existent item
+        non_existent_uuid = uuid.uuid4()
+        response = self.client.get(f'/api/cart/{non_existent_uuid}/', format='json')
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+

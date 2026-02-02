@@ -59,6 +59,7 @@ class Order(models.Model):
     # Special notes
     customer_notes = models.TextField(blank=True)
     admin_notes = models.TextField(blank=True)
+    is_archived = models.BooleanField(default=False)
     
     class Meta:
         ordering = ['-created_at']
